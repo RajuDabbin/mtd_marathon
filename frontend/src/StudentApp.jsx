@@ -109,7 +109,8 @@ export default function StudentApp() {
         setSubmissionError('');
         setQuestions(data.questions || []);
         setQuizStarted(Boolean(data.isStarted || data.isCompleted));
-        const recoveredAnswers = data.answers || {};
+        const serverAnswers = data.answers || {};
+        const recoveredAnswers = { ...serverAnswers, ...answersMapRef.current };
         answersMapRef.current = recoveredAnswers;
         setAnswersMap(recoveredAnswers);
         if (data.submitted) {
@@ -120,6 +121,14 @@ export default function StudentApp() {
           setSubmitted(true);
         } else if (data.isCompleted) {
           submitAnswers();
+        } else if (
+          websocket.readyState === WebSocket.OPEN &&
+          JSON.stringify(recoveredAnswers) !== JSON.stringify(serverAnswers)
+        ) {
+          websocket.send(JSON.stringify({
+            type: 'save_answers',
+            answersMap: recoveredAnswers,
+          }));
         }
         localStorage.setItem("mtd_student_answers", JSON.stringify(recoveredAnswers));
       } else if (data.type === 'host_quiz_completed_display') {
