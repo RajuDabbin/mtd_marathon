@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Frontend build output
+frontend/dist/
+
+# Python cache and virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Local environment files
+.env
+.env.local
+.env.*.local
+
+# Editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Runtime data
+backend/results.json
