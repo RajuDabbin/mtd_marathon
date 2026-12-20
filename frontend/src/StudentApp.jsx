@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 
 const WS_URL = import.meta.env.VITE_WS_URL || "ws://localhost:10000";
+const HOST_NAMES = ['Nithin', 'Maheshwaran', 'Raju', 'Sunil'];
 
 export default function StudentApp() {
   const [joined, setJoined] = useState(false);
@@ -11,7 +12,8 @@ export default function StudentApp() {
     usn: '',
     college: '',
     semester: '',
-    phone: ''
+    phone: '',
+    hostName: ''
   });
 
   const [quizStarted, setQuizStarted] = useState(false);
@@ -25,8 +27,9 @@ export default function StudentApp() {
   const answersMapRef = useRef({});
   const submittedRef = useRef(false);
   const submissionPendingRef = useRef(false);
+  const studentJoinedRef = useRef(false);
+  const shouldReconnectRef = useRef(true);
   const reconnectTimerRef = useRef(null);
-  const reconnectRef = useRef(null);
   const sessionRef = useRef('');
   const studentRef = useRef(student);
 
@@ -60,6 +63,8 @@ export default function StudentApp() {
       clearTimeout(reconnectTimerRef.current);
       reconnectTimerRef.current = null;
     }
+    shouldReconnectRef.current = true;
+    studentJoinedRef.current = false;
     const websocket = new WebSocket(`${WS_URL}/ws/${encodeURIComponent(targetSessionId)}`);
     wsRef.current = websocket;
 
@@ -85,14 +90,25 @@ export default function StudentApp() {
       }
       if (data.type === 'error') {
         setSubmissionError(data.message);
+        if (!studentJoinedRef.current) {
+          shouldReconnectRef.current = false;
+          localStorage.removeItem("mtd_student_session");
+          setJoined(false);
+          if (wsRef.current === websocket) {
+            wsRef.current = null;
+          }
+          websocket.close();
+        }
         return;
       }
       if (data.type === 'quiz_started') {
         setQuestions(data.questions);
         setQuizStarted(true);
       } else if (data.type === 'student_join_state') {
+        studentJoinedRef.current = true;
+        setSubmissionError('');
         setQuestions(data.questions || []);
-        setQuizStarted(Boolean(data.isStarted));
+        setQuizStarted(Boolean(data.isStarted || data.isCompleted));
         const recoveredAnswers = data.answers || {};
         answersMapRef.current = recoveredAnswers;
         setAnswersMap(recoveredAnswers);
@@ -102,6 +118,8 @@ export default function StudentApp() {
           setSubmissionPending(false);
           setSubmissionInfo(data.submission);
           setSubmitted(true);
+        } else if (data.isCompleted) {
+          submitAnswers();
         }
         localStorage.setItem("mtd_student_answers", JSON.stringify(recoveredAnswers));
       } else if (data.type === 'host_quiz_completed_display') {
@@ -121,7 +139,7 @@ export default function StudentApp() {
         setSubmissionPending(false);
         setSubmissionError("Connection closed before the server confirmed your submission. Reconnecting...");
       }
-      if (!submittedRef.current && sessionRef.current && studentRef.current) {
+      if (shouldReconnectRef.current && !submittedRef.current && sessionRef.current && studentRef.current) {
         reconnectTimerRef.current = setTimeout(() => {
           connectToSession(sessionRef.current, studentRef.current);
         }, 1500);
@@ -193,7 +211,12 @@ export default function StudentApp() {
       ...student,
       usn: student.usn.trim().toUpperCase(),
       semester: String(Number(student.semester)),
+      hostName: student.hostName.trim(),
     };
+    answersMapRef.current = {};
+    setAnswersMap({});
+    localStorage.removeItem("mtd_student_answers");
+    setSubmissionError('');
     sessionRef.current = quizId.trim();
     studentRef.current = normalizedStudent;
     setStudent(normalizedStudent);
@@ -202,6 +225,35 @@ export default function StudentApp() {
       student: normalizedStudent,
     }));
     connectToSession(sessionRef.current, normalizedStudent);
+  };
+
+  const changeRoom = () => {
+    shouldReconnectRef.current = false;
+    studentJoinedRef.current = false;
+    if (reconnectTimerRef.current) {
+      clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+    if (wsRef.current) {
+      const websocket = wsRef.current;
+      wsRef.current = null;
+      websocket.close();
+    }
+    sessionRef.current = '';
+    setQuizId('');
+    setJoined(false);
+    setQuizStarted(false);
+    setQuestions([]);
+    setAnswersMap({});
+    setSubmissionError('');
+    setSubmitted(false);
+    setSubmissionPending(false);
+    setSubmissionInfo(null);
+    answersMapRef.current = {};
+    submittedRef.current = false;
+    submissionPendingRef.current = false;
+    localStorage.removeItem("mtd_student_session");
+    localStorage.removeItem("mtd_student_answers");
   };
 
   const handleAnswerChange = (qIndex, option, type) => {
@@ -271,6 +323,13 @@ export default function StudentApp() {
                 <input type="text" value={quizId} onChange={e => setQuizId(e.target.value)} required className="w-full rounded-xl border border-slate-700 bg-slate-950/70 px-4 py-3.5 text-sm uppercase tracking-[0.18em] outline-none transition placeholder:text-slate-600 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10" placeholder="Enter code" />
               </div>
               <div>
+                <label htmlFor="hostName" className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-400">Host name</label>
+                <select id="hostName" value={student.hostName} onChange={e => setStudent({...student, hostName: e.target.value})} required className="w-full rounded-xl border border-slate-700 bg-slate-950/70 px-4 py-3.5 text-sm outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10">
+                  <option value="">Select your host</option>
+                  {HOST_NAMES.map(name => <option key={name} value={name}>{name}</option>)}
+                </select>
+              </div>
+              <div>
                 <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-400">Email address</label>
                 <input type="email" value={student.email} onChange={e => setStudent({...student, email: e.target.value})} required className="w-full rounded-xl border border-slate-700 bg-slate-950/70 px-4 py-3.5 text-sm outline-none transition placeholder:text-slate-600 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10" placeholder="you@example.com" />
               </div>
@@ -296,6 +355,7 @@ export default function StudentApp() {
                 <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-400">Phone number</label>
                 <input type="tel" maxLength="10" value={student.phone} onChange={e => setStudent({...student, phone: e.target.value})} required className="w-full rounded-xl border border-slate-700 bg-slate-950/70 px-4 py-3.5 text-sm outline-none transition placeholder:text-slate-600 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10" placeholder="10-digit mobile number" />
               </div>
+              {submissionError && <p role="alert" className="text-sm text-red-400">{submissionError}</p>}
               <button type="submit" className="mt-2 w-full cursor-pointer rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-5 py-4 font-bold text-slate-950 shadow-lg shadow-emerald-500/15 transition hover:-translate-y-0.5 hover:brightness-110 active:translate-y-0">
                 Join assessment
               </button>
@@ -332,11 +392,16 @@ export default function StudentApp() {
           <div className="mx-auto h-14 w-14 rounded-full border-2 border-slate-700 border-t-emerald-400 animate-spin"></div>
           <p className="mt-6 text-xs font-bold uppercase tracking-[0.28em] text-emerald-400">Session connected</p>
           <h3 className="mt-2 text-2xl font-black text-white">Waiting for host to start</h3>
-          <p className="mt-3 text-sm leading-6 text-slate-400">Keep this window open. The questions will appear automatically.</p>
+          <p className="mt-3 text-sm leading-6 text-slate-400">Room code: <span className="font-bold tracking-wider text-slate-200">{quizId}</span></p>
+          <p className="mt-2 text-sm leading-6 text-slate-400">Keep this window open. The questions will appear automatically.</p>
           <div className="mt-6 flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-950/60 px-4 py-3">
             <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.8)]"></span>
             <span className="text-xs font-bold text-slate-300">Live room</span>
           </div>
+          {submissionError && <p role="alert" className="mt-4 text-sm text-red-400">{submissionError}</p>}
+          <button type="button" onClick={changeRoom} className="mt-5 text-sm font-bold text-emerald-300 hover:text-emerald-200">
+            Wrong room? Enter a different code
+          </button>
         </section>
       </main>
     );

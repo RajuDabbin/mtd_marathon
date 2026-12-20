@@ -179,10 +179,11 @@ export default function HostApp() {
     }
 
     let csvContent = "data:text/csv;charset=utf-8,";
-    csvContent += "USN,Username,Email,College,Semester,Phone,Score,Total,Percentage,Submission Date,Submission Time\n";
+    csvContent += "Host,USN,Username,Email,College,Semester,Phone,Score,Total,Percentage,Submission Date,Submission Time\n";
 
     results.forEach(res => {
       const row = [
+        `"${res.student.hostName || sessionInfo?.hostName || ''}"`,
         `"${res.student.usn || ''}"`,
         `"${res.student.username || ''}"`,
         `"${res.student.email || ''}"`,
@@ -356,6 +357,7 @@ export default function HostApp() {
                 <table className="w-full text-left border-collapse text-sm">
                   <thead>
                     <tr className="bg-gray-900 border-b border-gray-700 text-gray-400">
+                      <th className="p-3">Host</th>
                       <th className="p-3">Name / USN</th>
                       <th className="p-3">College & Sem</th>
                       <th className="p-3">Contact Info</th>
@@ -368,6 +370,7 @@ export default function HostApp() {
                   <tbody>
                     {results.map((res, i) => (
                       <tr key={i} className="border-b border-gray-700/50 hover:bg-gray-900/40">
+                        <td className="p-3 text-gray-300">{res.student.hostName || sessionInfo?.hostName}</td>
                         <td className="p-3">
                           <div className="font-bold text-white">{res.student.username}</div>
                           <div className="text-xs text-gray-400">{res.student.usn}</div>

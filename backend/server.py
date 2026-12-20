@@ -331,7 +331,7 @@ def validate_student_details(student_data):
     if not isinstance(student_data, dict):
         raise HTTPException(status_code=422, detail="Student details are required")
 
-    required_text = ("email", "username", "usn", "college", "semester", "phone")
+    required_text = ("email", "username", "usn", "college", "semester", "phone", "hostName")
     if any(field not in student_data for field in required_text):
         raise HTTPException(status_code=422, detail="Complete student details are required")
 
@@ -345,6 +345,7 @@ def validate_student_details(student_data):
     college = str(student_data["college"]).strip()
     phone = str(student_data["phone"]).strip()
     semester = str(student_data["semester"]).strip()
+    host_name = str(student_data["hostName"]).strip()
 
     import re
     if not re.match(name_regex, username) or not username:
@@ -359,6 +360,8 @@ def validate_student_details(student_data):
         raise HTTPException(status_code=422, detail="Invalid phone number")
     if not semester.isdigit() or not 1 <= int(semester) <= 8:
         raise HTTPException(status_code=422, detail="Invalid semester")
+    if host_name not in ALLOWED_HOST_NAMES:
+        raise HTTPException(status_code=422, detail="Select a valid host")
 
     return {
         "email": email,
@@ -367,6 +370,7 @@ def validate_student_details(student_data):
         "college": college,
         "semester": semester,
         "phone": phone,
+        "hostName": host_name,
     }
 
 def validate_answers(session, answers_map):
@@ -647,6 +651,14 @@ async def websocket_endpoint(websocket: WebSocket, session_id: str):
                         "message": exc.detail,
                     }))
                     continue
+                if student_data["hostName"] != session["hostName"]:
+                    await websocket.send_text(json.dumps({
+                        "type": "error",
+                        "message": "The selected host does not match this room. Check the room code and host name.",
+                    }))
+                    manager.fn_disconnect(session_id, websocket)
+                    await websocket.close()
+                    break
                 student_usn = student_data["usn"]
 
                 existing = db.query(ParticipantModel).filter_by(quiz_id=session_id, usn=student_usn).first()
